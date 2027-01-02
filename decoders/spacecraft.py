@@ -2,7 +2,7 @@
 Operator, type and generation come from the table RULES below (name of the satellite -> text), launch number and orbit from the elements themselves. Standard library only.
 sgp4_passes.py leaves out the pull of Moon and Sun; against the reference library that costs at most 0.23 degrees within a day, also for GPS and geostationary orbits (checked 2026-12-25).
 Copyright (C) 2026 Keven Crick. SPDX-License-Identifier: GPL-3.0-only"""
-import csv, datetime, http.client, io, math, os, re, time, urllib.request
+import csv, datetime, http.client, io, itertools, math, os, re, time, urllib.request
 import sgp4_passes as P
 URL = "https://celestrak.org/NORAD/elements/gp.php?%s&FORMAT=csv"; AGENT = "esp32-space-observatory/1.7.1 (+https://github.com/Keven-Crick/esp32-space-observatory)"
 # csv: FORMAT=tle leaves out every satellite with a catalogue number from 100000 on, and those are the new ones since summer 2026
@@ -14,7 +14,9 @@ GROUPS = {
     "qzs": ("QZSS", 1575.42, ["NAME=QZS"], r"^QZS-(1R|[2-9]|\d\d)"),      # QZS-1 is retired
     "iss": ("Stations", 145.8, ["GROUP=stations"], r"^(ISS \(ZARYA\)|CSS \(TIANHE\))"),
     "wx": ("Weather", 1700.0, ["GROUP=weather"], r"^(NOAA|METEOR|METOP|GOES|EWS-G|DMSP|WSF|FENGYUN|HIMAWARI|METEOSAT|ELEKTRO|ARKTIKA|MTG)"),
-    "com": ("Iridium, Globalstar, AST", 1626.0, ["GROUP=iridium-NEXT", "GROUP=globalstar", "GROUP=ast"], None)}
+    "com": ("Iridium, Globalstar, AST", 1626.0, ["GROUP=iridium-NEXT", "GROUP=globalstar", "GROUP=ast"], None),
+    "local": ("From your own file", None, [], None)}
+LOCAL_MAX, LOCAL_AGE = 100, 30 * 86400                                   # rows read from DATA_DIR/tle/local.csv; older orbits are left out
 FREQ = (("IRIDIUM", 1626.0), ("GLOBALSTAR", 2491.0), ("NOAA 2", 7812.0), ("METEOR", 137.9), ("CSS", 400.0))
 RULES = [(re.compile(a), b, c) for a, b, c in (
     (r"^DEMO", "nobody", "invented for the demo"), (r"^STARLINK", "SpaceX", "Starlink v2 Mini, Direct to Cell"), (r"^SXM-", "SiriusXM", "Maxar SSL-1300"), (r"^XM-5", "SiriusXM", "Loral SSL-1300, spare"), (r"^FM-", "SiriusXM", "Sirius FM, Loral SSL-1300"),
@@ -75,6 +77,7 @@ def elements(text, keep):
 
 def fetch(gid, folder, log=print):
     """today's elements of one group, or the last good copy -> list of (name, line 1, line 2)"""
+    if not GROUPS[gid][2]: return []
     path = "%s/%s.tle" % (folder, gid); os.makedirs(folder, mode=0o750, exist_ok=True); age = time.time() - os.path.getmtime(path) if os.path.exists(path) else 1e9
     limit = 14400 if gid == "d2c" else 86400; keep = re.compile(GROUPS[gid][3] or ".")
     if age > limit and not pause(folder):
@@ -116,21 +119,40 @@ def short(name, norad=None):
 class Craft:
     def __init__(s, gid, name, a, b):
         s.sat = P.Sat(name, a, b); s.gid, s.name, s.norad = gid, name, s.sat.norad; y = a[9:11].strip(); s.cospar = "%s%s-%s" % ("19" if int(y) > 56 else "20", y, a[11:17].strip()) if y.isdigit() else None
-        s.inc = round(math.degrees(s.sat.i), 1); s.period = 2 * math.pi / s.sat.n; s.mhz = next((f for k, f in FREQ if name.startswith(k)), GROUPS[gid][1]); s.operator, s.type = next((o, t) for r, o, t in RULES if r.search(name))
+        s.inc = round(math.degrees(s.sat.i), 1); s.period = 2 * math.pi / s.sat.n; s.mhz = None if GROUPS[gid][1] is None else next((f for k, f in FREQ if name.startswith(k)), GROUPS[gid][1]); s.operator, s.type = ("", "From your own file") if gid == "local" else next((o, t) for r, o, t in RULES if r.search(name))
 
     def look(s, r, v, t, site=None):
         """elevation, azimuth, range km, Doppler Hz at its own frequency, altitude km, speed km/s. r, v = s.sat.rv(t); site as in sgp4_passes.look_rv"""
-        el, az, km, fd = P.look_rv(r, v, t, site); return el, az, km, fd * s.mhz * 1e6 / P.FC, math.dist(r, (0, 0, 0)) - 6371.0, math.dist(v, (0, 0, 0))
+        el, az, km, fd = P.look_rv(r, v, t, site); return el, az, km, None if s.mhz is None else fd * s.mhz * 1e6 / P.FC, math.dist(r, (0, 0, 0)) - 6371.0, math.dist(v, (0, 0, 0))
 
     def card(s): return [s.norad, s.cospar, s.operator, s.type, s.inc, round((s.sat.a0 - 1) * P.RE), round(s.period, 1)]
+
+
+def local(folder, seen_n, seen_name, log=print):
+    """optional satellites from DATA_DIR/tle/local.csv (CelesTrak FORMAT=csv). Never fetched; reads at most LOCAL_MAX rows, skips numbers and names already present, and leaves out orbits older than 30 days"""
+    try:
+        with open(folder + "/local.csv", encoding="utf-8-sig", errors="replace") as f:
+            L = elements("".join(itertools.islice(f, LOCAL_MAX + 1)), re.compile(".")).splitlines()
+    except (OSError, csv.Error): return []
+    out, old, now = [], 0, time.time()
+    for i in range(0, len(L) - 2, 3):
+        try: c = Craft("local", L[i].split("[")[0].strip(), L[i + 1], L[i + 2])
+        except (ValueError, ZeroDivisionError, OverflowError): continue
+        if not c.name or c.norad in seen_n or c.name in seen_name: continue
+        if now - c.sat.epoch > LOCAL_AGE: old += 1; continue
+        seen_n.add(c.norad); seen_name.add(c.name); out.append(c)
+    if old: log("local.csv: %d %s older than 30 days, left out" % (old, "orbit" if old == 1 else "orbits"))
+    return out
 
 
 def catalogue(folder, log=print, groups=GROUPS):
     out = []
     for gid in groups:
+        if gid == "local": continue
         for t in fetch(gid, folder, log):
             try: out.append(Craft(gid, *t))
             except (ValueError, ZeroDivisionError): log("bad elements:", t[0])
+    if "local" in groups: out += local(folder, {c.norad for c in out}, {c.name for c in out}, log)
     return out
 
 

@@ -123,7 +123,7 @@ class Sky(threading.Thread):
         for c in s.craft:
             if s.skip.get(c.norad, 0) > now: continue
             low = c.period < 200; step, n = (20, 40) if low else (900, 5); rv = functools.cache(lambda k: c.sat.rv(now + k * step))      # the costly part, once for both places
-            for L, site in ((up, None), (away, s.away)):
+            for L, site in ((up, None),) if c.gid == "local" else ((up, None), (away, s.away)):
                 try:
                     el, az, km, fd, alt, v = c.look(*rv(0), now, site)
                     if el < 5:
@@ -135,7 +135,7 @@ class Sky(threading.Thread):
                         if e >= 0: T.append([k * step, round(a, 1), round(e, 1)])
                         elif k > 0: T.append([k * step, round(a, 1), round(e, 1)]); break
                 except (ValueError, ZeroDivisionError): continue
-                L.append(dict(name=c.name, short=spacecraft.short(c.name, c.norad), nav=spacecraft.number(c.name, c.norad), g=c.gid, el=round(el, 1), az=round(az, 1), km=round(km), alt=round(alt), v=round(v, 2), dop=round(fd), trk=T, age_h=round((now - c.sat.epoch) / 3600, 1)))
+                L.append(dict(name=c.name, short=spacecraft.short(c.name, c.norad), nav=spacecraft.number(c.name, c.norad), g=c.gid, el=round(el, 1), az=round(az, 1), km=round(km), alt=round(alt), v=round(v, 2), dop=None if fd is None else round(fd), trk=T, age_h=round((now - c.sat.epoch) / 3600, 1)))
         H, sx = s.heard(now); swap = {}
         if s.demo:                                                        # the synthetic recording names two satellites: give their names to invented ones that are high up now, and keep them there
             D = {c["name"]: c for c in up if c["g"] == "d2c"}
@@ -155,7 +155,7 @@ class Sky(threading.Thread):
         for L in (up, away): L.sort(key=lambda c: (-(c["heard"]["step"] or 1) if c["heard"] else 0, -c["el"]))
         groups = [dict(id=k, name="Invented geostationary" if s.demo and k == "sxm" else spacecraft.GROUPS[k][0]) for k in dict.fromkeys(c.gid for c in s.craft)]; cards = lambda L: (lambda names: {swap.get(c.name, c.name): [c.gid] + c.card() for c in s.craft if swap.get(c.name, c.name) in names})({u["name"] for u in L})
         if s.records and g and g["age_s"] < 30 and now - s.mapped > 60: s.mapped = now; s.records.module([(c["el"], c["az"], c["nav"][1] in g["heard"][c["nav"][0]]) for c in up if c["nav"] and c["nav"][0] in g["heard"]], now)      # only of the systems that this module knows
-        s.now = dict(epoch=now, up=up, gnss=g, groups=groups, craft=cards(up)); s.guests = guests.sky(now, away, groups=groups, craft=cards(away))
+        s.now = dict(epoch=now, up=up, gnss=g, groups=groups, craft=cards(up)); s.guests = guests.sky(now, away, groups=[q for q in groups if q["id"] != "local"], craft=cards(away))
 
     def above(s, t):
         """-> [(name, elevation, azimuth)] of the Direct to Cell satellites at a moment of the last two minutes, from the tracks of the last look around"""

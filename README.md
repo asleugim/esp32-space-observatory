@@ -302,6 +302,7 @@ Ready-made firmware exists for the C6 and the [S3](firmware/README.md#esp32-s3);
 | **On Windows** | in PowerShell, contributed by `@Qpsk1234`. Building and the demo were checked on a clean Windows 11, live reception by `@Qpsk1234` only: [docs/WINDOWS.md](docs/WINDOWS.md) |
 | **With an M5Stack Unit C6L** | an ESP32-C6 whose antenna cannot be switched needs a build of its own (`NO_RF_SWITCH=1`, contributed by `@Qpsk1234`): [docs/UNIT_C6L.md](docs/UNIT_C6L.md) |
 | **As a group** | your own small server puts several stations on one map, apart from ListenToSpace.com: [collector](collector/README.md) |
+| **Your own satellites** | add up to 100 local predicted satellites from `data/tle/local.csv` without extra CelesTrak traffic: [how to fetch it](#your-own-satellites-in-the-sky) |
 
 ## What is in this repository
 | Folder | | State |
@@ -325,6 +326,16 @@ Ready-made firmware exists for the C6 and the [S3](firmware/README.md#esp32-s3);
 - **A collector** that you name in `.env`: [what is sent](collector/README.md#what-a-station-sends-every-10-minutes).
 
 How to keep a station private, and how to report a security problem: [SECURITY.md](SECURITY.md).
+
+### Your own satellites in the sky
+To show extra predicted satellites on your own page (under **Now**, *Everything overhead*), put a CelesTrak GP CSV file (`FORMAT=csv`) at `DATA_DIR/tle/local.csv` (by default `data/tle/local.csv`). The observatory never fetches or refreshes this file; it reads at most 100 rows once an hour, supports six-digit catalogue numbers, skips numbers and names already in the built-in catalogue, leaves out orbits older than 30 days (counted in the terminal), sets no frequency or Doppler, and never shows these satellites to guests (`/kiosk`, `/tv`, `/api/frame.png`, `ALLOW_WEB_ORIGIN`) or in ListenToSpace sharing.
+
+To fetch one or a few satellites by hand (for example CBERS-4A, catalogue number `44883`):
+```bash
+mkdir -p data/tle
+curl --compressed --fail -sS "https://celestrak.org/NORAD/elements/gp.php?CATNR=44883&FORMAT=csv" -o data/tle/local.csv
+```
+To combine several queries into one file, keep the header line from the first response and append only the data rows from the next ones. If you automate this with a script, follow [CelesTrak's usage policy](https://celestrak.org/usage-policy.php): ask for compressed data, do not refresh more often than needed, and stop immediately at the first HTTP answer that is not 200 (including 404).
 
 ## Check it, change it
 ```bash

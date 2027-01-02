@@ -679,6 +679,35 @@ take = S.ThreadingHTTPServer.get_request; S.ThreadingHTTPServer.get_request = la
                 f.write_text(good); os.utime(f, (1, 1)); sent[0] = a; said = []; L = SC.fetch("d2c", str(new), lambda *x: said.append(x)); check("orbits, %s: said, and the good copy stays" % name, f.read_text() == good and len(L) == good.count("\n1 ") > 100 and len(said) == 1)
             os.utime(f, (1, 1)); f.write_text("old"); os.utime(f, (1, 1)); sent[0] = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(whole) + whole; check("control: a whole answer replaces it", len(SC.fetch("d2c", str(new), lambda *x: None)) > 100 and lines(f.read_text()) == lines(good))
         finally: SC.URL = keep; srv.close()
+        # 2j. DATA_DIR/tle/local.csv: never fetched; without it nothing changes, with it its satellites appear only in the owner's sky, never for guests
+        tle3 = pathlib.Path(d) / "tle3"; tle3.mkdir(); now_l = time.time(); good3 = page.demo_constellation.text(now_l); (tle3 / "d2c.tle").write_text(good3); asked_l, said_l = [], []; keep_u = SC.urllib
+        SC.urllib = types.SimpleNamespace(request=types.SimpleNamespace(Request=urllib.request.Request, urlopen=lambda q, timeout: (asked_l.append(q), (_ for _ in ()).throw(AssertionError("local.csv must never hit the network")))[1]))
+        try:
+            page.P.set_site(51.51, -0.13, 0.0); sky_l = page.Sky(dict(cfg, LAT=51.51, LON=-0.13), page.Store(), False, threading.Event())
+            c0 = SC.catalogue(str(tle3), lambda *a: None, ("d2c",)); c1 = SC.catalogue(str(tle3), lambda *a: None, ("d2c", "local"))
+            sky_l.craft = c1; sky_l.look(now_l); g0_now, g0_gst = sky_l.now["groups"], sky_l.guests["groups"]
+            ref_name = sky_l.now["up"][0]["name"]; ref = next(c for c in c0 if c.name == ref_name); ref_cols = next(r for r in table(good3).splitlines()[1:] if int(r.split(",")[11]) == ref.norad).split(",")
+            def local_row(name, catnr, age_d=0):
+                q = list(ref_cols); q[0], q[11] = name, str(catnr)
+                if age_d: q[2] = page.datetime.datetime.fromtimestamp(now_l - age_d * 86400, page.datetime.timezone.utc).replace(tzinfo=None).isoformat()
+                return ",".join(q) + "\n"
+            rows_l = [local_row("CBERS 4A", 44883), local_row("SATELIOT_8", 100952), local_row("NOAA 29", 99101), local_row("DUP NUMBER", ref.norad), local_row(ref.name, 99102), local_row("STALE SAT", 99103, 31)] + [local_row("EXTRA-%d" % i, 99200 + i) for i in range(104)]
+            (tle3 / "local.csv").write_text(HEAD + "".join(rows_l), encoding="utf-8")
+            c2 = SC.catalogue(str(tle3), lambda *a: said_l.append(" ".join(map(str, a))), ("d2c", "local"))
+            sky_l.craft = c2; sky_l.skip = {}; sky_l.look(now_l); loc = [c for c in c2 if c.gid == "local"]; up_loc = [u for u in sky_l.now["up"] if u["g"] == "local"]
+            guest_blob = json.dumps(sky_l.guests) + json.dumps(frame_render.scene(page.Store().state(), sky_l.guests, now_l))
+            check("local.csv: without the file nothing changes; with it at most 100 rows are read, duplicates and orbits older than 30 days are left out, its satellites appear in the owner's sky without Doppler and never for guests, and nobody is asked",
+                  asked_l == [] and SC.fetch("local", str(tle3), lambda *a: None) == [] and not (tle3 / "local.tle").exists()
+                  and [c.norad for c in c1] == [c.norad for c in c0] and all(g["id"] != "local" for g in g0_now + g0_gst)
+                  and len(loc) == 97 and {"CBERS 4A", "SATELIOT_8", "NOAA 29", "EXTRA-93"} <= {c.name for c in loc} and 100952 in {c.norad for c in loc}
+                  and not ({"DUP NUMBER", "STALE SAT", "EXTRA-94"} & {c.name for c in loc}) and all(c.mhz is None for c in loc)
+                  and said_l == ["local.csv: 1 orbit older than 30 days, left out"]
+                  and {"CBERS 4A", "SATELIOT_8", "NOAA 29"} <= {u["name"] for u in up_loc} and all(u["dop"] is None for u in up_loc)
+                  and {"id": "local", "name": "From your own file"} in sky_l.now["groups"] and sky_l.now["craft"]["CBERS 4A"][0] == "local" and sky_l.now["craft"]["CBERS 4A"][3:5] == ["", "From your own file"]
+                  and bool(sky_l.guests["up"]) and any(g["id"] == "d2c" for g in sky_l.guests["groups"])
+                  and all(u["g"] != "local" for u in sky_l.guests["up"]) and all(g["id"] != "local" for g in sky_l.guests["groups"])
+                  and not any(w in guest_blob for w in ("CBERS 4A", "SATELIOT_8", "NOAA 29", "From your own file", '"local"')))
+        finally: SC.urllib = keep_u
         # 3. places
         g = random.Random(1); far = 0
         for _ in range(20000): a, o = g.uniform(-90, 90), g.uniform(-180, 180); x, y = schema.to_grid(a, o, "grid"); far = max(far, abs(x - a), abs(y - o)); assert schema.to_grid(x, y, "grid") == [x, y]

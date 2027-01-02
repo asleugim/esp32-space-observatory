@@ -95,7 +95,7 @@ function hero() {
 }
 
 /* ---- the sky ---- */
-let dome = null, all = false, unfolded = false; const OTHER = ['gps', 'glo', 'gal', 'bds', 'qzs', 'iss', 'wx', 'com'], radio = () => S.choices.includes('2320-2345'), mine = c => c.g === 'd2c' || c.g === 'sxm' && radio() || !!c.heard;
+let dome = null, all = false, unfolded = false; const OTHER = ['gps', 'glo', 'gal', 'bds', 'qzs', 'iss', 'wx', 'com', 'local'], radio = () => S.choices.includes('2320-2345'), mine = c => c.g === 'd2c' || c.g === 'sxm' && radio() || !!c.heard;
 /* where it is at this moment, between two points of its track: the server looks only every 15 seconds */
 function where(c) {
   const t = now() / 1000 - K.epoch, T = c.trk, i = T.findIndex(p => p[0] > t); if (i < 1) return c;
