@@ -197,7 +197,11 @@ function craftModel(kind) {
   for (const [name, w] of [['position', 3], ['normal', 3], ['uv', 2]]) { const a = new Float32Array(n * w); let k = 0; for (const g of all) { a.set(g.attributes[name].array, k); k += g.attributes[name].array.length; } out.setAttribute(name, new T.BufferAttribute(a, w)); }
   let at = 0; bins.forEach((b, i) => { const c = b.reduce((s, g) => s + g.attributes.position.count, 0); if (c) out.addGroup(at, c, i); at += c; }); all.forEach(g => g.dispose()); return out;
 }
-const kindOf = c => c.g === 'com' && /SPACEMOBILE|BLUEWALKER|BLUEBIRD/i.test(c.name) ? 'ast' : ['d2c', 'sxm', 'iss', 'wx', 'com', 'glo', 'gal', 'bds'].includes(c.g) ? c.g : 'gps';
+function kindOf(c) {
+  if (c.g === 'elveo') return 'com';
+  if (c.g === 'com' && /SPACEMOBILE|BLUEWALKER|BLUEBIRD/i.test(c.name)) return 'ast';
+  return ['d2c', 'sxm', 'iss', 'wx', 'com', 'glo', 'gal', 'bds'].includes(c.g) ? c.g : 'gps';
+}
 
 /* ---------- the controller ---------- */
 function create(box, opts = {}) {

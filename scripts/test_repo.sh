@@ -29,7 +29,7 @@ run() { n=$(($1 - 1)); case $1 in
 5) step "decoders on the synthetic recordings, with negative controls"; python3 tests/check_decoders.py ;;
 6) step "live receiver against a synthetic board on a pseudo terminal"; python3 tests/test_live_path.py 2 ;;
 7) step "standalone C cell-reader library (lib/), unit tests + ASan/UBSan"; make -s -C lib test && make -s -C lib sanitize && make -s -C lib clean ;;
-8) step "page, network client and collector"; python3 tests/test_network.py ;;
+8) step "page, network client and collector"; python3 tests/test_elveo.py && python3 tests/test_network.py ;;
 9) step "Australia (AU) preset and carrier register"; python3 tests/test_au_preset.py ;;
 10) step "4G tower crystal auto-calibration and Doppler attribution"; python3 tests/test_attribution_cal.py ;;
 11) step "Band 3: tuning below 1842 MHz, channel numbers, SIB1, the UK satellite frequency"; python3 tests/test_band3.py ;;

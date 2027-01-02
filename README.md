@@ -252,6 +252,10 @@ One satellite can send several cells at once, most likely one per beam: in 21,27
 
 The network code is recorded, but never counts as proof. **Limits:** a receiver position that is wrong by less than about 1,000 km, or a clock that is off by less than about 2 minutes, passes these tests. A satellite that is there for only one to three seconds often gets a wrong drift, so for about one in five cells it is chance whether the name turns green. What was read stays right, because a checksum protects it. The repair is ready for the next version.
 
+### Elveo Mobile predictions
+
+In live mode, choose **Now → Everything overhead** to see passing [Lynk Towers](https://celestrak.org/NORAD/elements/gp.php?NAME=LYNK&FORMAT=csv) 3–6, [Lynk Gen1A](https://planet4589.org/space/con/lynk/lynk09/index.html) 1–2 and the two [Omnispace Spark demonstrators](https://www.thalesaleniaspace.com/en/press-releases/omnispace-spark-2tm-satellite-successfully-launches-orbit). They appear at 5° elevation and above. The station refreshes their orbits daily and hides predictions based on elements more than 72 hours old or over 4 hours ahead of its clock. The grey marks show predicted positions. Phone coverage and reception by the board require separate evidence.
+
 ### Other ESP32 chips
 | | Tuning, measured | Decoded here | Not yet |
 |---|---|---|---|

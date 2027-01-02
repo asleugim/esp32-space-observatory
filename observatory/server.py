@@ -121,6 +121,7 @@ class Sky(threading.Thread):
         up, away = [], []
         for c in s.craft:
             if s.skip.get(c.norad, 0) > now: continue
+            if c.gid == "elveo" and not -4 * 3600 <= now - c.sat.epoch <= 72 * 3600: continue
             low = c.period < 200; step, n = (20, 40) if low else (900, 5); rv = functools.cache(lambda k: c.sat.rv(now + k * step))      # the costly part, once for both places
             for L, site in ((up, None), (away, s.away)):
                 try:
@@ -134,7 +135,7 @@ class Sky(threading.Thread):
                         if e >= 0: T.append([k * step, round(a, 1), round(e, 1)])
                         elif k > 0: T.append([k * step, round(a, 1), round(e, 1)]); break
                 except (ValueError, ZeroDivisionError): continue
-                L.append(dict(name=c.name, short=spacecraft.short(c.name, c.norad), nav=spacecraft.number(c.name, c.norad), g=c.gid, el=round(el, 1), az=round(az, 1), km=round(km), alt=round(alt), v=round(v, 2), dop=round(fd), trk=T, age_h=round((now - c.sat.epoch) / 3600, 1)))
+                L.append(dict(name=c.name, short=spacecraft.short(c.name, c.norad), nav=spacecraft.number(c.name, c.norad), g=c.gid, el=round(el, 1), az=round(az, 1), km=round(km), alt=round(alt), v=round(v, 2), dop=round(fd) if fd is not None else None, trk=T, age_h=round((now - c.sat.epoch) / 3600, 1)))
         H, sx = s.heard(now); swap = {}
         if s.demo:                                                        # the synthetic recording names two satellites: give their names to invented ones that are high up now, and keep them there
             D = {c["name"]: c for c in up if c["g"] == "d2c"}
